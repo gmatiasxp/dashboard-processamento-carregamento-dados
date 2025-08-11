@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Dashboard — Análise de Velocidade de Internet - Gabriela Matias</title>
+<!--Dashboard de Velocidade de Internet-->
+  <!-- Dependências -->
+  <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+
+  <style>
+    body{font-family:Inter,system-ui,Arial;background:#101e38;color:#e6eef8;margin:0;padding:20px}
+    .container{max-width:1200px;margin:0 auto}
+    .card{background:#0b1220;border-radius:10px;padding:14px;margin-bottom:14px}
+    .kpi{display:flex;gap:12px;flex-wrap:wrap}
+    .kpi .item{background:rgba(255,255,255,0.03);padding:12px;border-radius:8px;min-width:160px;text-align:center}
+    .muted{color:#94a3b8;font-size:13px}
+    .btn{background:#06b6d4;color:#002;padding:8px 12px;border-radius:8px;border:0;cursor:pointer;font-weight:700}
+    input[type=file]{display:none}
+    .charts{display:flex;gap:12px;flex-wrap:wrap}
+    .chart{flex:1;min-width:300px;height:320px}
+    pre{background:transparent;color:#94a3b8;white-space:pre-wrap}
+    table{width:100%;border-collapse:collapse}
+    td,th{padding:6px;border-bottom:1px solid rgba(255,255,255,0.03);font-size:13px}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+      <div>
+        <h2 style="margin:0">Dashboard — Análise de Velocidade de Internet</h2>
+        <div class="muted">Carregue um CSV com as colunas de data (Created/Created at), Download, Upload, Server name/Server ID e opcionalmente IP.</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <label class="btn" for="file-input">Carregar CSV</label>
+        <input id="file-input" type="file" accept=".csv">
+        <button id="btn-export" class="btn" style="background:#10b981">Exportar resumo CSV</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="kpi">
+        <div class="item"><div class="muted">Registros (total)</div><div id="total-reg" style="font-weight:700;font-size:18px">—</div></div>
+        <div class="item"><div class="muted">Servidores distintos</div><div id="total-servers" style="font-weight:700;font-size:18px">—</div></div>
+        <div class="item"><div class="muted">Dias analisados</div><div id="total-days" style="font-weight:700;font-size:18px">—</div></div>
+        <div class="item"><div class="muted">Horas analisadas</div><div id="total-hours" style="font-weight:700;font-size:18px">—</div></div>
+        <div class="item"><div class="muted">Veloc. média (Download)</div><div id="avg-dl" style="font-weight:700;font-size:18px">—</div></div>
+        <div class="item"><div class="muted">Veloc. média (Upload)</div><div id="avg-ul" style="font-weight:700;font-size:18px">—</div></div>
+      </div>
+      <div class="muted" id="periodo" style="margin-top:8px">Período: —</div>
+    </div>
+
+    <div class="card">
+      <div class="kpi">
+        <div class="item"><div class="muted">Hora com maior média (Download)</div><div id="best-hour-dl" style="font-weight:700">—</div></div>
+        <div class="item"><div class="muted">Hora com menor média (Download)</div><div id="worst-hour-dl" style="font-weight:700">—</div></div>
+        <div class="item"><div class="muted">Hora com maior média (Upload)</div><div id="best-hour-ul" style="font-weight:700">—</div></div>
+        <div class="item"><div class="muted">Hora com menor média (Upload)</div><div id="worst-hour-ul" style="font-weight:700">—</div></div>
+        <div class="item"><div class="muted">Servidor mais usado</div><div id="server-most" style="font-weight:700">—</div></div>
+        <div class="item"><div class="muted">Servidor menos usado</div><div id="server-least" style="font-weight:700">—</div></div>
+      </div>
+    </div>
+
+    <div class="card charts">
+      <div style="flex:1">
+        <div class="muted" style="margin-bottom:6px">Velocidade média por hora (Download e Upload)</div>
+        <div id="chart-hour" class="chart"></div>
+      </div>
+      <div style="width:360px">
+        <div class="muted" style="margin-bottom:6px">Média de Upload por hora</div>
+        <div id="chart-upload" class="chart"></div>
+      </div>
+    </div>
+
+    <div class="card charts">
+      <div style="flex:1">
+        <div class="muted" style="margin-bottom:6px">Velocidade média por servidor (Download)</div>
+        <div id="chart-server" class="chart"></div>
+      </div>
+      <div style="width:360px">
+        <div class="muted" style="margin-bottom:6px">Uso por servidor (contagem)</div>
+        <div id="chart-server-count" class="chart"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="font-weight:700">Trocas de IP (detecção por timestamps)</div>
+      <table>
+        <tr><th class="muted">Número de trocas detectadas</th><td id="ip-changes">—</td></tr>
+        <tr><th class="muted">Média intervalo entre trocas</th><td id="ip-avg-interval">—</td></tr>
+        <tr><th class="muted">Primeira troca</th><td id="ip-first">—</td></tr>
+        <tr><th class="muted">Última troca</th><td id="ip-last">—</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <div style="font-weight:700">Log / Resumo</div>
+      <pre id="log">Aguardando upload...</pre>
+    </div>
+  </div>
+
+<script>
+  // ---------- utilitários ----------
+  function toDateLocal(s){
+    if(!s && s !== 0) return null;
+    s = String(s).trim();
+    if(s==="") return null;
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/);
+    if(m){
+      const y = parseInt(m[1],10), mo = parseInt(m[2],10)-1, d = parseInt(m[3],10);
+      const hh = parseInt(m[4],10), mm = parseInt(m[5],10), ss = parseInt(m[6],10);
+      return new Date(y,mo,d,hh,mm,ss);
+    }
+    const br = s.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:[ T](\d{2}):(\d{2}):?(\d{2})?)?/);
+    if(br){
+      const d = parseInt(br[1],10), mo = parseInt(br[2],10)-1, y = parseInt(br[3],10);
+      const hh = br[4]?parseInt(br[4],10):0, mm = br[5]?parseInt(br[5],10):0;
+      return new Date(y,mo,d,hh,mm,0);
+    }
+    const dt = new Date(s);
+    if(!isNaN(dt)) return dt;
+    return null;
+  }
+  function parseNumber(v){
+    if(v===null || v===undefined) return null;
+    let s = String(v).trim();
+    if(s==="") return null;
+    s = s.replace(/\s+/g,'').replace(/\./g,'').replace(/,/g,'.');
+    s = s.replace(/[^0-9.\-]/g,'');
+    const n = parseFloat(s);
+    return isNaN(n)? null : n;
+  }
+  function mean(arr){ if(!arr||arr.length===0) return null; return arr.reduce((a,b)=>a+b,0)/arr.length; }
+
+  // ---------- lógica principal ----------
+  function processParsed(parsed){
+    const headers = parsed.meta.fields.map(h=>h.trim());
+    const rowsRaw = parsed.data.map(r=>{
+      const obj = {};
+      for(const k of headers) obj[k] = (r[k]===undefined||r[k]===null)? '': String(r[k]).trim();
+      return obj;
+    });
+
+    const totalRecords = rowsRaw.length;
+
+    // detectar coluna de data (prioridade: created at / created / timestamp / date)
+    const dateColCandidates = headers.filter(h=>{
+      const l = h.toLowerCase();
+      return l.includes('created') || l.includes('timestamp') || l.includes('date') || l.includes('time');
+    });
+    const dateCol = dateColCandidates.length? dateColCandidates[0] : headers[0];
+
+    // detectar colunas DL, UL, server e IP
+    const dlCol = headers.find(h=> h.toLowerCase().includes('download')) || null;
+    const ulCol = headers.find(h=> h.toLowerCase().includes('upload')) || null;
+    const serverCol = headers.find(h=> h.toLowerCase().includes('server id') || h.toLowerCase().includes('server_name') || h.toLowerCase().includes('server name') || h.toLowerCase().includes('server')) || null;
+    const ipCol = headers.find(h=> h.toLowerCase().includes('ip') || h.toLowerCase().includes('ip_address') || h.toLowerCase().includes('ip address')) || null;
+
+    // limpar e mapear
+    const cleanRows = rowsRaw.map(r=>{
+      const dt = toDateLocal(r[dateCol]);
+      return {
+        raw: r,
+        created: dt,
+        download_bps: parseNumber(r[dlCol]),
+        upload_bps: parseNumber(r[ulCol]),
+        download_mbps: parseNumber(r[dlCol])!==null? parseNumber(r[dlCol]) / 1_000_000 : null,
+        upload_mbps: parseNumber(r[ulCol])!==null? parseNumber(r[ulCol]) / 1_000_000 : null,
+        server: serverCol? (r[serverCol]||'').toString().trim() : '',
+        ip: ipCol? (r[ipCol]||'').toString().trim() : ''
+      };
+    }).filter(r => r.created !== null && r.download_mbps !== null && r.upload_mbps !== null && r.server !== '' && r.server.toLowerCase()!=='nan');
+
+    // período
+    const times = cleanRows.map(r=> r.created.getTime());
+    const minT = Math.min(...times);
+    const maxT = Math.max(...times);
+    const dateRangeDays = isFinite(minT) && isFinite(maxT) ? Math.floor((maxT - minT) / 86400000) : 0;
+    const totalHours = isFinite(minT) && isFinite(maxT) ? Math.floor((maxT - minT) / 3600000) : 0;
+    const periodoStr = isFinite(minT) && isFinite(maxT) ? (new Date(minT).toISOString().slice(0,10) + ' a ' + new Date(maxT).toISOString().slice(0,10)) : '—';
+
+    // médias globais
+    const avgDL = cleanRows.length? mean(cleanRows.map(r=> r.download_mbps)) : null;
+    const avgUL = cleanRows.length? mean(cleanRows.map(r=> r.upload_mbps)) : null;
+
+    // agregação por hora (0..23)
+    const hourAgg = Array.from({length:24}, (_,h)=> ({hour:h, dl_vals:[], ul_vals:[]}));
+    cleanRows.forEach(r => {
+      hourAgg[r.created.getHours()].dl_vals.push(r.download_mbps);
+      hourAgg[r.created.getHours()].ul_vals.push(r.upload_mbps);
+    });
+    const hourSeries = hourAgg.map(h=> ({ hour:h.hour, avg_dl: h.dl_vals.length? mean(h.dl_vals): null, avg_ul: h.ul_vals.length? mean(h.ul_vals): null }));
+
+    // identificar horas com maior/menor média (download/upload) considerando apenas horas com dados
+    const hoursWithDL = hourSeries.filter(h=> h.avg_dl !== null);
+    const bestHourDL = hoursWithDL.length? hoursWithDL.reduce((a,b)=> a.avg_dl>b.avg_dl?a:b) : null;
+    const worstHourDL = hoursWithDL.length? hoursWithDL.reduce((a,b)=> a.avg_dl<b.avg_dl?a:b) : null;
+    const hoursWithUL = hourSeries.filter(h=> h.avg_ul !== null);
+    const bestHourUL = hoursWithUL.length? hoursWithUL.reduce((a,b)=> a.avg_ul>b.avg_ul?a:b) : null;
+    const worstHourUL = hoursWithUL.length? hoursWithUL.reduce((a,b)=> a.avg_ul<b.avg_ul?a:b) : null;
+
+    // servidores: contagem e média por servidor (download)
+    const srvCounts = {};
+    const srvDLs = {};
+    cleanRows.forEach(r => {
+      const s = r.server;
+      srvCounts[s] = (srvCounts[s]||0)+1;
+      srvDLs[s] = srvDLs[s] || [];
+      srvDLs[s].push(r.download_mbps);
+    });
+    const srvNames = Object.keys(srvCounts).sort((a,b)=> srvCounts[b] - srvCounts[a]);
+    const srvAvgDL = srvNames.map(s => ({ server:s, count: srvCounts[s], avg_dl: mean(srvDLs[s]) }));
+
+    // servidor mais/menos usado (por contagem)
+    const serverMost = srvNames.length? srvNames[0] : null;
+    const serverLeast = srvNames.length? srvNames[srvNames.length-1] : null;
+
+    // Troca de IPs: ordenar por created e contar mudanças de IP sequenciais.
+    let ipChangeCount = 0;
+    let ipChangeIntervals = []; // ms between consecutive changes
+    let ipChangeTimes = [];
+    if(ipCol){
+      const rowsByTime = cleanRows.slice().sort((a,b)=> a.created - b.created);
+      let lastIP = rowsByTime.length? rowsByTime[0].ip : null;
+      let lastChangeTime = rowsByTime.length? rowsByTime[0].created.getTime() : null;
+      for(let i=1;i<rowsByTime.length;i++){
+        const cur = rowsByTime[i];
+        if(cur.ip !== lastIP){
+          ipChangeCount++;
+          const t = cur.created.getTime();
+          if(lastChangeTime !== null){
+            ipChangeIntervals.push(t - lastChangeTime);
+          }
+          ipChangeTimes.push(t);
+          lastIP = cur.ip;
+          lastChangeTime = t;
+        }
+      }
+    }
+
+    // preencher UI
+    document.getElementById('total-reg').textContent = totalRecords;
+    document.getElementById('total-servers').textContent = Object.keys(srvCounts).length;
+    document.getElementById('total-days').textContent = dateRangeDays;
+    document.getElementById('total-hours').textContent = totalHours;
+    document.getElementById('avg-dl').textContent = avgDL? avgDL.toFixed(2) + ' Mbps' : '—';
+    document.getElementById('avg-ul').textContent = avgUL? avgUL.toFixed(2) + ' Mbps' : '—';
+    document.getElementById('periodo').textContent = 'Período: ' + periodoStr;
+
+    document.getElementById('best-hour-dl').textContent = bestHourDL? `${String(bestHourDL.hour).padStart(2,'0')}:00 — ${bestHourDL.avg_dl.toFixed(2)} Mbps` : '—';
+    document.getElementById('worst-hour-dl').textContent = worstHourDL? `${String(worstHourDL.hour).padStart(2,'0')}:00 — ${worstHourDL.avg_dl.toFixed(2)} Mbps` : '—';
+    document.getElementById('best-hour-ul').textContent = bestHourUL? `${String(bestHourUL.hour).padStart(2,'0')}:00 — ${bestHourUL.avg_ul.toFixed(2)} Mbps` : '—';
+    document.getElementById('worst-hour-ul').textContent = worstHourUL? `${String(worstHourUL.hour).padStart(2,'0')}:00 — ${worstHourUL.avg_ul.toFixed(2)} Mbps` : '—';
+
+    document.getElementById('server-most').textContent = serverMost? `${serverMost} (${srvCounts[serverMost]} reg.)` : '—';
+    document.getElementById('server-least').textContent = serverLeast? `${serverLeast} (${srvCounts[serverLeast]} reg.)` : '—';
+
+    // Log resumo
+    let log = '';
+    log += `Linhas CSV (total): ${totalRecords}\n`;
+    log += `Linhas após limpeza (usadas): ${cleanRows.length}\n`;
+    log += `Coluna data usada: ${dateCol}\n`;
+    log += `Coluna download: ${dlCol}\n`;
+    log += `Coluna upload: ${ulCol}\n`;
+    log += `Coluna server: ${serverCol}\n`;
+    log += `Coluna ip detectada: ${ipCol? ipCol : 'Não encontrada'}\n`;
+    log += `Período: ${periodoStr} (${dateRangeDays} dias, ${totalHours} horas)\n`;
+    log += `Servidores distintos: ${Object.keys(srvCounts).length}\n`;
+    log += `Servidor mais usado: ${serverMost || '—'}\n`;
+    log += `Servidor menos usado: ${serverLeast || '—'}\n`;
+    log += `Média DL (Mbps): ${avgDL? avgDL.toFixed(2): '—'}\n`;
+    log += `Média UL (Mbps): ${avgUL? avgUL.toFixed(2): '—'}\n`;
+    document.getElementById('log').textContent = log;
+
+    // --------- gráficos Plotly ----------
+    // 1) Velocidade por hora (DL e UL)
+    const hour_x = hourSeries.map(s=> String(s.hour).padStart(2,'0') + ':00');
+    const hour_dl = hourSeries.map(s=> s.avg_dl);
+    const hour_ul = hourSeries.map(s=> s.avg_ul);
+    Plotly.newPlot('chart-hour', [
+      { x: hour_x, y: hour_dl, type:'bar', name:'Download (média, Mbps)' },
+      { x: hour_x, y: hour_ul, type:'line', name:'Upload (média, Mbps)', yaxis:'y2' }
+    ], { margin:{t:10,b:40}, yaxis:{title:'Download (Mbps)'}, yaxis2:{overlaying:'y',side:'right',title:'Upload (Mbps)'} }, {responsive:true});
+
+    // 2) Upload por hora (linha)
+    Plotly.newPlot('chart-upload', [
+      { x: hour_x, y: hour_ul, type:'scatter', mode:'lines+markers', name:'Upload (média)' }
+    ], { margin:{t:6,b:40}, yaxis:{title:'Upload (Mbps)'} }, {responsive:true});
+
+    // 3) Média download por servidor (ordenado)
+    const srvSortedByDL = srvAvgDL.slice().sort((a,b)=> b.avg_dl - a.avg_dl);
+    Plotly.newPlot('chart-server', [
+      { x: srvSortedByDL.map(s=> s.server), y: srvSortedByDL.map(s=> s.avg_dl), type:'bar', name:'Avg DL (Mbps)' }
+    ], { margin:{t:10,b:150}, xaxis:{tickangle:-45} }, {responsive:true});
+
+    // 4) Contagem por servidor
+    const srvSortedByCount = srvNames.slice();
+    Plotly.newPlot('chart-server-count', [
+      { x: srvSortedByCount, y: srvSortedByCount.map(s=> srvCounts[s]), type:'bar', name:'Contagem' }
+    ], { margin:{t:10,b:150}, xaxis:{tickangle:-45} }, {responsive:true});
+
+    // --------- Trocas de IP: métricas e UI ----------
+    if(ipCol){
+      document.getElementById('ip-changes').textContent = ipChangeCount;
+      if(ipChangeIntervals.length){
+        const avgMs = mean(ipChangeIntervals);
+        const avgMinutes = Math.round(avgMs / 60000);
+        document.getElementById('ip-avg-interval').textContent = `${avgMinutes} min (média)`;
+        document.getElementById('ip-first').textContent = ipChangeTimes.length? new Date(ipChangeTimes[0]).toISOString().replace('T',' ').slice(0,19) : '—';
+        document.getElementById('ip-last').textContent = ipChangeTimes.length? new Date(ipChangeTimes[ipChangeTimes.length-1]).toISOString().replace('T',' ').slice(0,19) : '—';
+      } else {
+        document.getElementById('ip-avg-interval').textContent = '—';
+        document.getElementById('ip-first').textContent = '—';
+        document.getElementById('ip-last').textContent = '—';
+      }
+    } else {
+      document.getElementById('ip-changes').textContent = 'Coluna IP não encontrada';
+      document.getElementById('ip-avg-interval').textContent = '—';
+      document.getElementById('ip-first').textContent = '—';
+      document.getElementById('ip-last').textContent = '—';
+    }
+
+    // salvar último resultado para exportar
+    window._lastResult = {
+      totalRecords, dateCol, dlCol, ulCol, serverCol, ipCol,
+      totalClean: cleanRows.length, periodoStr, dateRangeDays, totalHours,
+      avgDL, avgUL, hourSeries, srvCounts, srvAvgDL, serverMost, serverLeast,
+      ipChangeCount, ipChangeIntervals, ipChangeTimes
+    };
+  }
+
+  function handleFileText(txt){
+    const parsed = Papa.parse(txt, { header: true, skipEmptyLines: true, transformHeader: h => h.trim() });
+    processParsed(parsed);
+  }
+
+  document.getElementById('file-input').addEventListener('change', function(ev){
+    const f = ev.target.files[0];
+    if(!f) return;
+    const reader = new FileReader();
+    reader.onload = function(e){ handleFileText(e.target.result); };
+    reader.readAsText(f);
+  });
+
+  // Export CSV simples com métricas principais
+  document.getElementById('btn-export').addEventListener('click', function(){
+    const r = window._lastResult;
+    if(!r) return alert('Nenhum dado processado ainda.');
+    const rows = [];
+    rows.push(['chave','valor'].join(','));
+    rows.push(['total_registros', r.totalRecords].join(','));
+    rows.push(['linhas_usadas', r.totalClean].join(','));
+    rows.push(['servers_count', Object.keys(r.srvCounts || {}).length].join(','));
+    rows.push(['dias_intervalo', r.dateRangeDays].join(','));
+    rows.push(['horas_intervalo', r.totalHours].join(','));
+    rows.push(['avg_dl_mbps', r.avgDL].join(','));
+    rows.push(['avg_ul_mbps', r.avgUL].join(','));
+    rows.push(['server_most', r.serverMost || ''].join(','));
+    rows.push(['server_least', r.serverLeast || ''].join(','));
+    rows.push(['ip_changes', r.ipChangeCount || 0].join(','));
+    const blob = new Blob([rows.join('\n')], {type:'text/csv;charset=utf-8;'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'metricas_velocidade.csv'; document.body.appendChild(a); a.click(); a.remove();
+  });
+
+  // tenta auto-load (opcional)
+  (async function(){
+    try{
+      const defaultName = 'results-1753191776.csv';
+      const res = await fetch(defaultName);
+      if(res.ok){ const txt = await res.text(); handleFileText(txt); }
+    }catch(e){ /* ignore */ }
+  })();
+
+
+
+</script>
+    <!-- Rodapé -->
+    <footer style="margin-top:20px;padding:16px;text-align:center;font-size:14px;color:#94a3b8;background:#0b1220;border-radius:8px">
+      <div>Gabriela Matias, responsável pelo tratamento, análise e visualização dos dados</div>
+      <div style="margin-top:10px;display:flex;justify-content:center;gap:12px">
+        <a href="https://wa.me/5581999282386" target="_blank" 
+           style="background:#25d366;color:#fff;padding:8px 14px;border-radius:6px;text-decoration:none;font-weight:bold">
+           📱 WhatsApp
+        </a>
+        <a href="https://www.linkedin.com/in/gabriela-matiasnascimento/" target="_blank" 
+           style="background:#0a66c2;color:#fff;padding:8px 14px;border-radius:6px;text-decoration:none;font-weight:bold">
+           💼 LinkedIn
+        </a>
+      </div>
+    </footer>
+
+</body>
+</html>
